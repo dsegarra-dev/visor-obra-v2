@@ -1,7 +1,7 @@
 /* [BORRADOR IA — EN REVISIÓN] · R3. Trabajador de servicio: guarda la app entera (módulos y librerías)
-   para arrancar sin red. Solo toca cachés «crv2-app-…». */
-const VERSION = "r3-1";
-const CACHE = "crv2-app-" + VERSION;
+   para arrancar sin red. Solo toca cachés «crv2-r3-app-…». */
+const VERSION = "r3-2";
+const CACHE = "crv2-r3-app-" + VERSION;
 // Al instalar, solo el núcleo. Las librerías pesadas se guardan la primera vez que se usan:
 // así el móvil nunca descarga three.js ni el lector IFC.
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest",
@@ -11,7 +11,7 @@ self.addEventListener("install", e => {
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k.startsWith("crv2-app-") && k !== CACHE).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k.startsWith("crv2-r3-app-") && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {

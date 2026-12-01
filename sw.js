@@ -1,14 +1,14 @@
 /* [BORRADOR IA — EN REVISIÓN] · Prototipo R0. Trabajador de servicio de la v2.
    Convivencia con la v1 en el mismo origen: solo toca cachés que empiezan por «crv2-». */
-var VERSION = "r0-1";
-var CACHE = "crv2-app-" + VERSION;
+var VERSION = "r0-2";
+var CACHE = "crv2-r0-app-" + VERSION;
 var SHELL = ["./", "index.html", "config.js", "manifest.webmanifest"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); }).then(function(){ return self.skipWaiting(); }));
 });
 self.addEventListener("activate", function(e){
   e.waitUntil(caches.keys().then(function(keys){
-    return Promise.all(keys.filter(function(k){ return k.indexOf("crv2-app-") === 0 && k !== CACHE; }).map(function(k){ return caches.delete(k); }));
+    return Promise.all(keys.filter(function(k){ return k.indexOf("crv2-r0-app-") === 0 && k !== CACHE; }).map(function(k){ return caches.delete(k); }));
   }).then(function(){ return self.clients.claim(); }));
 });
 self.addEventListener("fetch", function(e){
