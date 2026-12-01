@@ -1,0 +1,144 @@
+<!doctype html>
+<!-- [BORRADOR IA — EN REVISIÓN] · Prototipo R0 (parada 10), no es código del visor. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f2a33">
+<title>Visor v2 · prueba R0</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --fondo:#f6f7f8; --texto:#1f2a33; --suave:#5b6670; --linea:#d5d9dd; --ok:#1d7a3a; --mal:#b3261e; }
+  body { margin:0; padding:16px; font:16px/1.45 system-ui, sans-serif; background:var(--fondo); color:var(--texto); }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:24px 0 8px; }
+  p.suave { color:var(--suave); margin:0 0 16px; font-size:14px; }
+  .caja { background:#fff; border:1px solid var(--linea); border-radius:8px; padding:12px; margin-bottom:12px; overflow-wrap:anywhere; }
+  .ok { color:var(--ok); font-weight:600; } .mal { color:var(--mal); font-weight:600; }
+  button { font:inherit; padding:10px 14px; border-radius:6px; border:1px solid var(--linea); background:#fff; margin:4px 8px 4px 0; min-height:44px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; } td, th { border-bottom:1px solid var(--linea); padding:4px; text-align:left; vertical-align:top; }
+  pre { white-space:pre-wrap; font-size:12px; margin:0; }
+</style>
+</head>
+<body>
+<h1>Visor de obra v2 · prueba R0</h1>
+<p class="suave">Prueba de entrada con Google desde el móvil. Entorno de pruebas. No guarda datos de obra.</p>
+
+<div class="caja" id="estado">Cargando…</div>
+<div id="gsiBtn"></div>
+
+<h2>Medidas de esta sesión</h2>
+<div class="caja"><table id="tabla"><thead><tr><th>Hora</th><th>Modo</th><th>Red</th><th>Google listo</th><th>Credencial → proyectos</th><th>Resultado</th></tr></thead><tbody></tbody></table></div>
+<button id="copiar">Copiar medidas</button>
+<button id="borrarMedidas">Borrar medidas</button>
+
+<h2>Diagnóstico del almacenamiento</h2>
+<div class="caja"><pre id="diag">…</pre></div>
+<button id="guardarPrueba">Guardar datos de prueba</button>
+<button id="actualizarDiag">Actualizar diagnóstico</button>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+var PREFIJO = "crv2_", CACHE_PREFIJO = "crv2-", T0 = performance.now();
+var CFG = window.CRV2_CONFIG || {};
+function $(id){ return document.getElementById(id); }
+function ls(k, v){ try { if (v === undefined) return localStorage.getItem(PREFIJO + k); localStorage.setItem(PREFIJO + k, v); } catch(e){ return null; } }
+function modo(){ return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone ? "app instalada" : "navegador"; }
+function red(){ var c = navigator.connection; return c ? (c.effectiveType || "?") + (c.downlink ? " · " + c.downlink + " Mb/s" : "") : "no disponible"; }
+function seg(ms){ return (ms / 1000).toFixed(2).replace(".", ",") + " s"; }
+var M = { googleListo:null, credencial:null };
+
+function medidas(){ try { return JSON.parse(ls("r0_medidas") || "[]"); } catch(e){ return []; } }
+function pintarMedidas(){
+  var tb = $("tabla").tBodies[0]; tb.innerHTML = "";
+  medidas().forEach(function(m){
+    var tr = tb.insertRow();
+    [m.hora, m.modo, m.red, m.googleListo, m.credencialAProyectos, m.resultado].forEach(function(x){ tr.insertCell().textContent = x == null ? "" : x; });
+  });
+}
+function anotar(resultado, ms){
+  var l = medidas();
+  l.push({ hora:new Date().toLocaleString("es-ES"), modo:modo(), red:red(), ua:navigator.userAgent,
+           googleListo:M.googleListo == null ? "" : seg(M.googleListo), credencialAProyectos:ms == null ? "" : seg(ms), resultado:resultado });
+  ls("r0_medidas", JSON.stringify(l)); pintarMedidas();
+}
+
+function estado(html){ $("estado").innerHTML = html; }
+
+function iniciar(){
+  if (!CFG.clientId || !CFG.apiUrl){ estado('<span class="mal">Falta la configuración (config.js).</span>'); return; }
+  var intentos = 0;
+  (function esperar(){
+    if (window.google && google.accounts && google.accounts.id){
+      M.googleListo = performance.now() - T0;
+      google.accounts.id.initialize({ client_id:CFG.clientId, callback:alEntrar, auto_select:true, cancel_on_tap_outside:false, use_fedcm_for_prompt:true });
+      google.accounts.id.renderButton($("gsiBtn"), { theme:"outline", size:"large", text:"signin_with", locale:"es", width:300 });
+      google.accounts.id.prompt();
+      estado("Entra con tu cuenta de Google del despacho.");
+    } else if (intentos++ < 100) setTimeout(esperar, 100);
+    else { estado('<span class="mal">No ha cargado el acceso de Google en 10 s.</span>'); anotar("Google no carga", null); }
+  })();
+}
+
+function alEntrar(resp){
+  var t1 = performance.now();
+  estado("Credencial recibida. Pidiendo la lista de proyectos…");
+  fetch(CFG.apiUrl, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+                      body:JSON.stringify({ token:resp.credential, action:"me", params:{} }) })
+    .then(function(r){ return r.text(); })
+    .then(function(txt){
+      var ms = performance.now() - t1, j;
+      try { j = JSON.parse(txt); } catch(e){ throw new Error("respuesta no válida del servidor"); }
+      if (!j.ok) throw new Error("servidor: " + j.error);
+      var n = (j.data.projects || []).length;
+      estado('<span class="ok">Dentro.</span> ' + n + " proyecto(s) en " + seg(ms) + ".");
+      anotar("entra · " + n + " proyectos", ms);
+      diagnostico();
+    })
+    .catch(function(e){ estado('<span class="mal">No entra: ' + e.message + "</span>"); anotar("falla · " + e.message, performance.now() - t1); });
+}
+
+// ---------- almacenamiento: solo lo que lleva el prefijo de la v2
+function guardarPrueba(){
+  ls("r0_prueba", new Date().toISOString());
+  var r = indexedDB.open(PREFIJO + "r0", 1);
+  r.onupgradeneeded = function(){ r.result.createObjectStore("prueba"); };
+  r.onsuccess = function(){ var tx = r.result.transaction("prueba", "readwrite"); tx.objectStore("prueba").put(Date.now(), "hora"); tx.oncomplete = function(){ r.result.close(); diagnostico(); }; };
+  if (window.caches) caches.open(CACHE_PREFIJO + "r0-datos").then(function(c){ return c.put("prueba-datos", new Response("ok")); }).then(diagnostico);
+}
+function diagnostico(){
+  var out = [];
+  var sw = navigator.serviceWorker;
+  out.push("Modo: " + modo() + " · Red: " + red());
+  out.push("Controla la página: " + (sw && sw.controller ? sw.controller.scriptURL : "ningún trabajador de servicio"));
+  var claves = []; try { for (var i = 0; i < localStorage.length; i++) claves.push(localStorage.key(i)); } catch(e){ claves.push("(localStorage no disponible)"); }
+  out.push("localStorage: " + (claves.join(", ") || "vacío"));
+  Promise.all([
+    sw ? sw.getRegistrations().then(function(rs){ return rs.map(function(r){ return r.scope; }); }) : Promise.resolve(["sin soporte"]),
+    window.caches ? caches.keys() : Promise.resolve(["sin soporte"]),
+    indexedDB.databases ? indexedDB.databases().then(function(d){ return d.map(function(x){ return x.name; }); }) : Promise.resolve(["no se puede listar"])
+  ]).then(function(r){
+    out.push("Registros de trabajador de servicio visibles: " + (r[0].join(", ") || "ninguno"));
+    out.push("Cachés del origen: " + (r[1].join(", ") || "ninguna"));
+    out.push("Bases IndexedDB: " + (r[2].join(", ") || "ninguna"));
+    $("diag").textContent = out.join("\n");
+  });
+}
+
+$("copiar").addEventListener("click", function(){
+  var txt = JSON.stringify(medidas(), null, 1) + "\n\n" + $("diag").textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function(){ estado("Medidas copiadas."); }, function(){ prompt("Copia esto:", txt); });
+});
+$("borrarMedidas").addEventListener("click", function(){ ls("r0_medidas", "[]"); pintarMedidas(); });
+$("guardarPrueba").addEventListener("click", guardarPrueba);
+$("actualizarDiag").addEventListener("click", diagnostico);
+
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register("sw.js", { scope:"./" }).then(diagnostico, function(e){ $("diag").textContent = "sw: " + e.message; });
+}
+pintarMedidas(); diagnostico();
+</script>
+<script src="https://accounts.google.com/gsi/client" async onload="iniciar()" onerror="estado('No se puede cargar el acceso de Google.')"></script>
+</body>
+</html>

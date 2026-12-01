@@ -1,0 +1,9 @@
+{
+  "name": "Visor v2 · prueba R0",
+  "short_name": "Visor v2 R0",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f8",
+  "theme_color": "#1f2a33"
+}

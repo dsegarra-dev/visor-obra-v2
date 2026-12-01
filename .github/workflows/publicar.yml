@@ -1,0 +1,38 @@
+# [BORRADOR IA — EN REVISIÓN] · Prototipo R0 / R3.
+# Publica en GitHub Pages. La configuración (Client ID de pruebas y URL del servidor de pruebas)
+# sale de los secretos del repositorio y solo existe en lo publicado, nunca en git.
+name: Publicar
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.desplegar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar el sitio con la configuración de los secretos
+        env:
+          CID: ${{ secrets.VISOR_CLIENT_ID }}
+          API: ${{ secrets.VISOR_API_URL }}
+        run: |
+          if [ -z "$CID" ] || [ -z "$API" ]; then echo "Faltan los secretos VISOR_CLIENT_ID o VISOR_API_URL"; exit 1; fi
+          case "$API" in https://script.google.com/macros/s/*/exec) ;; *) echo "VISOR_API_URL no es una URL de Apps Script"; exit 1;; esac
+          mkdir -p _site
+          cp index.html sw.js manifest.webmanifest _site/
+          printf 'window.CRV2_CONFIG = {clientId: "%s", apiUrl: "%s"};\n' "$CID" "$API" > _site/config.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: desplegar
+        uses: actions/deploy-pages@v4
