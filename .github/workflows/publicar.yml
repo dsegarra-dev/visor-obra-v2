@@ -30,6 +30,7 @@ jobs:
           case "$API" in https://script.google.com/macros/s/*/exec) ;; *) echo "VISOR_API_URL no es una URL de Apps Script"; exit 1;; esac
           mkdir -p _site
           cp index.html sw.js manifest.webmanifest _site/
+          cp -r r3 _site/r3
           printf 'window.CRV2_CONFIG = {clientId: "%s", apiUrl: "%s"};\n' "$CID" "$API" > _site/config.js
       - uses: actions/upload-pages-artifact@v3
         with:
